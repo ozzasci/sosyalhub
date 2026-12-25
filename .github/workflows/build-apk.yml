@@ -49,15 +49,29 @@ jobs:
           npx cap add android
           node scripts/configure-android.mjs
 
-      - name: Debug APK derle
+      - name: Sabit Keystore dosyasini hazirla
+        env:
+          KEYSTORE_B64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+        run: |
+          echo "$KEYSTORE_B64" | base64 --decode > android/app/sosyalhub.jks
+
+      - name: Imzali Release APK derle
+        env:
+          STORE_PASS: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          KEY_PASS: ${{ secrets.ANDROID_KEY_PASSWORD }}
         run: |
           cd android
           chmod +x gradlew
-          ./gradlew assembleDebug --no-daemon
+          ./gradlew assembleRelease --no-daemon \
+            -Pandroid.injected.signing.store.file="$PWD/app/sosyalhub.jks" \
+            -Pandroid.injected.signing.store.password="$STORE_PASS" \
+            -Pandroid.injected.signing.key.alias="$KEY_ALIAS" \
+            -Pandroid.injected.signing.key.password="$KEY_PASS"
 
       - name: APK dosyasini adlandir
         run: |
-          cp android/app/build/outputs/apk/debug/app-debug.apk sosyalhub.apk
+          cp android/app/build/outputs/apk/release/app-release.apk sosyalhub.apk
 
       - name: Artifact olarak yukle
         uses: actions/upload-artifact@v4
@@ -70,6 +84,6 @@ jobs:
         with:
           tag_name: latest
           name: "SosyalHub (Guncel APK)"
-          body: "Otomatik derlenen guncel SosyalHub Android APK dosyasi (Derleme #${{ github.run_number }})."
+          body: "Otomatik derlenen sabit imzali SosyalHub Android APK dosyasi (Derleme #${{ github.run_number }})."
           files: sosyalhub.apk
           prerelease: false
