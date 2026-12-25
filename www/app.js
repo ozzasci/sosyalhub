@@ -1349,14 +1349,7 @@
     const st = ensureDefaults(readStore());
     renderCategoryBar(st);
 
-    const fBar = document.getElementById("folderChipBar");
-    if (fBar) {
-      const chips = [
-        `<button type="button" class="chip ${activeFolder === "all" ? "active" : ""}" data-sh-folder="all">Tüm Klasörler</button>`,
-        ...st.folders.map(f => `<button type="button" class="chip ${activeFolder === f ? "active" : ""}" data-sh-folder="${f}">${f}</button>`)
-      ];
-      fBar.innerHTML = chips.join("");
-    }
+
 
     const sortWrap = document.querySelector(".sort-actions");
     if (sortWrap && !document.getElementById("toggleCatReorderBtn")) {

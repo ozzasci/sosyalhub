@@ -784,3 +784,4 @@ button, input, select, textarea { font-family: inherit; color: inherit; }
   background: var(--bg-elev); border: 1px solid var(--border); font-size: 0.78rem; font-weight: 600; cursor: pointer;
 }
 .check-pill input { accent-color: var(--accent); }
+.toolbar-strip { flex-direction: row; align-items: center; justify-content: flex-end; }
