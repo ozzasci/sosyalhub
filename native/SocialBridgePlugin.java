@@ -511,8 +511,9 @@ public class SocialBridgePlugin extends Plugin {
                     out.flush();
                 }
 
-                if (totalBytes < 1024 * 100 || header[0] != 'P' || header[1] != 'K') {
-                    new Handler(Looper.getMainLooper()).post(() -> call.reject("Gecersiz APK dosyasi indirildi (" + totalBytes + " bayt)."));
+                final long finalBytes = totalBytes;
+                if (finalBytes < 1024 * 100 || header[0] != 'P' || header[1] != 'K') {
+                    new Handler(Looper.getMainLooper()).post(() -> call.reject("Gecersiz APK dosyasi indirildi (" + finalBytes + " bayt)."));
                     return;
                 }
 
@@ -527,7 +528,7 @@ public class SocialBridgePlugin extends Plugin {
                         else ctx.startActivity(install);
                         JSObject ret = new JSObject();
                         ret.put("started", true);
-                        ret.put("bytes", totalBytes);
+                        ret.put("bytes", finalBytes);
                         call.resolve(ret);
                     } catch (Exception ex) {
                         call.reject("Kurulum ekranı acilamadi: " + ex.getMessage());
