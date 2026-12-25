@@ -1247,15 +1247,15 @@
   loadBuildInfoAndCheckUpdate(false);
   enterAppFlow();
 })();
-// SH_V2_HOOKS: Bilincli Acilis, Kota, Haftalik Karsilastirma, Odak Modu ve Klasorler
+
+// SH_V2_HOOKS: Silinebilir klasorler (kalici silme), siralanabilir kategori sekmeleri, Odak Modu ve Kota
 (() => {
   const storeKey = "sosyalhub_v1_data";
   let activeFolder = "all";
   let reorderMode = false;
+  let catReorderMode = false;
   let pendingApp = null;
-  let pendingForceWeb = false;
   let mpTimer = null;
-  let draggedId = null;
 
   function readStore() {
     try { return JSON.parse(localStorage.getItem(storeKey) || "{}"); } catch { return {}; }
@@ -1266,24 +1266,109 @@
   function todayKey(d = new Date()) {
     return `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,"0")}-${String(d.getDate()).padStart(2,"0")}`;
   }
+  function defaultCats() {
+    return [
+      { id: "all", label: "Tümü" },
+      { id: "fav", label: "⭐ Favoriler" },
+      { id: "mesaj", label: "Mesajlaşma" },
+      { id: "video", label: "Video" },
+      { id: "sosyal", label: "Sosyal Ağ" },
+      { id: "topluluk", label: "Müzik / Topluluk" }
+    ];
+  }
+
   function ensureDefaults(st) {
     st.settings = Object.assign({ mindfulPause: true, mindfulSeconds: 4, limitAlert: true, goalLaunches: 20 }, st.settings || {});
-    if (!Array.isArray(st.folders) || !st.folders.length) st.folders = ["Genel", "ş", "Eğlence"];
-    if (!Array.isArray(st.focusPackages)) st.focusPackages = ["com.instagram.android", "com.zhiliaoapp.musically", "com.twitter.android"];
+    if (!Array.isArray(st.deletedFolders)) st.deletedFolders = [];
+    const deletedSet = new Set(st.deletedFolders);
+    if (!Array.isArray(st.folders)) {
+      st.folders = ["Genel", "ş", "Eğlence"].filter(f => !deletedSet.has(f));
+    } else {
+      st.folders = st.folders.filter(f => !deletedSet.has(f));
+    }
+    if (!Array.isArray(st.categoryOrder) || !st.categoryOrder.length) {
+      st.categoryOrder = defaultCats().map(c => c.id);
+    }
+    if (!Array.isArray(st.focusPackages)) {
+      st.focusPackages = ["com.instagram.android", "com.zhiliaoapp.musically", "com.twitter.android"];
+    }
     if (typeof st.focusEndTs !== "number") st.focusEndTs = 0;
     return st;
   }
 
+  function renderCategoryBar(st) {
+    const bar = document.getElementById("homeCategoryBar");
+    if (!bar) return;
+    const baseMap = new Map(defaultCats().map(c => [c.id, c]));
+    const order = [...new Set([...(st.categoryOrder || []), ...baseMap.keys()])];
+    const activeCat = bar.querySelector(".chip.active")?.dataset?.cat || "all";
+
+    bar.innerHTML = order.map(id => {
+      const c = baseMap.get(id);
+      if (!c) return "";
+      const isAct = activeCat === id ? "active" : "";
+      if (!catReorderMode) {
+        return `<button type="button" class="chip ${isAct}" data-cat="${c.id}">${c.label}</button>`;
+      }
+      return `<span class="chip ${isAct}" style="display:inline-flex;align-items:center;gap:4px;">` +
+        `<button type="button" data-cat-move="-1" data-cat-id="${c.id}" style="border:none;background:none;color:inherit;cursor:pointer;padding:0 2px;">◀</button>` +
+        `<span data-cat="${c.id}">${c.label}</span>` +
+        `<button type="button" data-cat-move="1" data-cat-id="${c.id}" style="border:none;background:none;color:inherit;cursor:pointer;padding:0 2px;">▶</button>` +
+        `</span>`;
+    }).join("");
+  }
+
+  function renderFolderManagerBox(st) {
+    const box = document.getElementById("folderListBox");
+    if (!box) return;
+    const folders = st.folders || [];
+    if (!folders.length) {
+      box.innerHTML = `<div class="muted-small" style="text-align:center;padding:8px;">Aktif klasör yok. Yukarıdan yeni klasör ekleyebilirsin.</div>`;
+      return;
+    }
+    box.innerHTML = folders.map(f =>
+      `<div class="list-btn"><span>📁 ${f}</span><button type="button" class="link-btn danger-text" data-del-f="${f}">Sil</button></div>`
+    ).join("");
+    box.querySelectorAll("[data-del-f]").forEach(b => {
+      b.addEventListener("click", () => {
+        const fname = b.dataset.delF;
+        const s2 = ensureDefaults(readStore());
+        if (!s2.deletedFolders.includes(fname)) s2.deletedFolders.push(fname);
+        s2.folders = s2.folders.filter(x => x !== fname);
+        const fallback = s2.folders[0] || "";
+        (s2.apps || []).forEach(a => { if (a.folder === fname) a.folder = fallback; });
+        if (activeFolder === fname) activeFolder = "all";
+        writeStore(s2);
+        renderFolderManagerBox(s2);
+        renderFoldersAndFocus();
+      });
+    });
+  }
+
   function renderFoldersAndFocus() {
     const st = ensureDefaults(readStore());
+    renderCategoryBar(st);
+
     const fBar = document.getElementById("folderChipBar");
     if (fBar) {
-      const chips = ["all", ...st.folders].map(f => {
-        const lbl = f === "all" ? "Tüm Klasörler" : f;
-        return `<button type="button" class="chip ${activeFolder === f ? "active" : ""}" data-sh-folder="${f}">${lbl}</button>`;
-      });
+      const chips = [
+        `<button type="button" class="chip ${activeFolder === "all" ? "active" : ""}" data-sh-folder="all">Tüm Klasörler</button>`,
+        ...st.folders.map(f => `<button type="button" class="chip ${activeFolder === f ? "active" : ""}" data-sh-folder="${f}">${f}</button>`)
+      ];
       fBar.innerHTML = chips.join("");
     }
+
+    const sortWrap = document.querySelector(".sort-actions");
+    if (sortWrap && !document.getElementById("toggleCatReorderBtn")) {
+      const btn = document.createElement("button");
+      btn.type = "button";
+      btn.id = "toggleCatReorderBtn";
+      btn.className = "mini-pill-btn";
+      btn.textContent = "⇄ Sekme Sırala";
+      sortWrap.prepend(btn);
+    }
+    document.getElementById("toggleCatReorderBtn")?.classList.toggle("active", catReorderMode);
+
     const now = Date.now();
     const isAct = st.focusEndTs > now;
     const bar = document.getElementById("focusBar");
@@ -1324,7 +1409,7 @@
     grid.querySelectorAll(".app-tile").forEach(tile => {
       const app = appMap.get(tile.dataset.appId);
       if (!app) return;
-      const folderOk = activeFolder === "all" || (app.folder || "Genel") === activeFolder;
+      const folderOk = activeFolder === "all" || (app.folder || "") === activeFolder;
       tile.style.display = folderOk ? "" : "none";
       const isLocked = Boolean(app.packageName && lockedSet.has(app.packageName));
       tile.classList.toggle("locked", isLocked);
@@ -1351,6 +1436,27 @@
   }
 
   document.addEventListener("click", (e) => {
+    const catMoveBtn = e.target.closest("[data-cat-move]");
+    if (catMoveBtn) {
+      e.stopPropagation();
+      const st = ensureDefaults(readStore());
+      const ord = st.categoryOrder;
+      const i = ord.indexOf(catMoveBtn.dataset.catId);
+      const j = i + Number(catMoveBtn.dataset.catMove || 0);
+      if (i >= 0 && j >= 0 && j < ord.length) {
+        const tmp = ord[i]; ord[i] = ord[j]; ord[j] = tmp;
+        writeStore(st);
+        renderCategoryBar(st);
+      }
+      return;
+    }
+
+    if (e.target.closest("#toggleCatReorderBtn")) {
+      catReorderMode = !catReorderMode;
+      renderFoldersAndFocus();
+      return;
+    }
+
     const fChip = e.target.closest("[data-sh-folder]");
     if (fChip) { activeFolder = fChip.dataset.shFolder; renderFoldersAndFocus(); return; }
 
@@ -1376,15 +1482,7 @@
 
     if (e.target.closest("#manageFoldersBtn")) {
       const st = ensureDefaults(readStore());
-      const box = document.getElementById("folderListBox");
-      box.innerHTML = st.folders.map(f => `<div class="list-btn"><span>📁 ${f}</span>${f !== "Genel" ? `<button type="button" class="link-btn" data-del-f="${f}">Sil</button>` : `<span class="muted-small">Varsayılan</span>`}</div>`).join("");
-      box.querySelectorAll("[data-del-f]").forEach(b => b.addEventListener("click", () => {
-        const s2 = ensureDefaults(readStore());
-        s2.folders = s2.folders.filter(x => x !== b.dataset.delF);
-        s2.apps.forEach(a => { if (a.folder === b.dataset.delF) a.folder = "Genel"; });
-        if (activeFolder === b.dataset.delF) activeFolder = "all";
-        writeStore(s2); renderFoldersAndFocus(); b.parentElement.remove();
-      }));
+      renderFolderManagerBox(st);
       document.getElementById("folderModal").classList.remove("hidden");
       return;
     }
@@ -1424,7 +1522,8 @@
       document.getElementById("appActionModal").classList.add("hidden");
       document.getElementById("quotaModalTitle").textContent = `${app.name} — Kota & Klasör`;
       document.getElementById("quotaLimitInput").value = String(Number(app.quota || 0));
-      document.getElementById("quotaFolderSelect").innerHTML = st.folders.map(f => `<option value="${f}" ${(app.folder||"Genel")===f?"selected":""}>${f}</option>`).join("");
+      const opts = [`<option value="">Klasörsüz</option>`, ...st.folders.map(f => `<option value="${f}" ${(app.folder||"")===f?"selected":""}>${f}</option>`)];
+      document.getElementById("quotaFolderSelect").innerHTML = opts.join("");
       document.getElementById("quotaForm").dataset.appId = app.id;
       document.getElementById("quotaModal").classList.remove("hidden");
       return;
@@ -1467,9 +1566,11 @@
       const name = inp.value.trim();
       if (!name) return;
       const st = ensureDefaults(readStore());
+      st.deletedFolders = st.deletedFolders.filter(x => x !== name);
       if (!st.folders.includes(name)) { st.folders.push(name); writeStore(st); }
-      inp.value = ""; renderFoldersAndFocus();
-      document.getElementById("folderModal").classList.add("hidden");
+      inp.value = "";
+      renderFolderManagerBox(st);
+      renderFoldersAndFocus();
     }
     if (e.target && e.target.id === "quotaForm") {
       e.preventDefault();
@@ -1478,7 +1579,7 @@
       const app = (st.apps || []).find(a => a.id === id);
       if (app) {
         app.quota = Math.max(0, Number(document.getElementById("quotaLimitInput").value) || 0);
-        app.folder = document.getElementById("quotaFolderSelect").value || "Genel";
+        app.folder = document.getElementById("quotaFolderSelect").value || "";
         writeStore(st); renderFoldersAndFocus();
       }
       document.getElementById("quotaModal").classList.add("hidden");
@@ -1502,85 +1603,6 @@
     const st = ensureDefaults(readStore()); st.settings.mindfulSeconds = Math.max(3, Math.min(10, Number(e.target.value) || 4)); writeStore(st);
   });
 
-  const mpToggle = document.getElementById("mindfulPauseToggle");
-  const mpSec = document.getElementById("mindfulSecondsInput");
-  if (mpToggle || mpSec) {
-    const st = ensureDefaults(readStore());
-    if (mpToggle) mpToggle.checked = Boolean(st.settings.mindfulPause);
-    if (mpSec) mpSec.value = String(st.settings.mindfulSeconds || 4);
-  }
   setInterval(renderFoldersAndFocus, 1000);
   setTimeout(renderFoldersAndFocus, 250);
-})();
-// SH_AUTO_UPDATER: Yeni APK tespit edip kullanici onayindan sonra indirir ve kurulumu baslatir
-(() => {
-  const CHECK_COOLDOWN_MS = 6 * 3600 * 1000;
-  const LAST_CHECK_KEY = "sosyalhub_last_update_check";
-
-  async function checkForApkUpdate(interactive = false) {
-    try {
-      const r = await fetch("./build-info.json?t=" + Date.now());
-      if (!r.ok) return;
-      const localInfo = await r.json();
-      const repo = String(localInfo.repo || "").trim();
-      if (!repo) {
-        if (interactive) alert(`Kurulu sürüm: v${localInfo.version} (#${localInfo.buildNumber})`);
-        return;
-      }
-
-      const ghRes = await fetch(`https://api.github.com/repos/${repo}/releases/latest`);
-      if (!ghRes.ok) {
-        if (interactive) alert("Sürüm bilgisi alınamadı.");
-        return;
-      }
-      const rel = await ghRes.json();
-      const apkAsset = Array.isArray(rel.assets) ? rel.assets.find(a => /\.apk$/i.test(a.name || "")) : null;
-      if (!apkAsset || !apkAsset.browser_download_url) {
-        if (interactive) alert("Yayında APK dosyası bulunamadı.");
-        return;
-      }
-
-      const m = String(rel.body || "").match(/#(\d+)/);
-      const remoteBuild = m ? Number(m[1]) : 0;
-      const localBuild = Number(localInfo.buildNumber || 0);
-      const sizeDiff = Number(localInfo.apkSize || 0) > 0 && Number(apkAsset.size || 0) !== Number(localInfo.apkSize || 0);
-      const hasUpdate = (remoteBuild > localBuild) || sizeDiff;
-
-      if (!hasUpdate) {
-        if (interactive) alert("Uygulamanız güncel.");
-        return;
-      }
-
-      const ok = confirm(`Yeni SosyalHub sürümü hazır (Derleme #${remoteBuild || "yeni"}). Şimdi indirip kuruluma geçilsin mi?`);
-      if (!ok) return;
-
-      const cap = window.Capacitor;
-      const nativeBridge = cap && cap.Plugins && cap.Plugins.SocialBridge;
-      const isNativeApp = Boolean(nativeBridge && cap.isNativePlatform && cap.isNativePlatform());
-
-      if (isNativeApp && typeof nativeBridge.downloadAndInstallApk === "function") {
-        const res = await nativeBridge.downloadAndInstallApk({ url: apkAsset.browser_download_url });
-        if (res && res.needsPermission) {
-          alert("Kurulum için 'Bilinmeyen kaynaklardan yükle' iznini açıp tekrar onaylayın.");
-        }
-      } else {
-        window.open(apkAsset.browser_download_url, "_blank", "noopener");
-      }
-    } catch {
-      if (interactive) alert("Güncelleme kontrolü şu an yapılamadı.");
-    }
-  }
-
-  document.addEventListener("click", (e) => {
-    if (e.target && e.target.closest("#checkUpdateBtn")) {
-      e.stopImmediatePropagation();
-      checkForApkUpdate(true);
-    }
-  }, true);
-
-  const lastCheck = Number(localStorage.getItem(LAST_CHECK_KEY) || 0);
-  if (Date.now() - lastCheck > CHECK_COOLDOWN_MS) {
-    localStorage.setItem(LAST_CHECK_KEY, String(Date.now()));
-    setTimeout(() => checkForApkUpdate(false), 1800);
-  }
 })();
