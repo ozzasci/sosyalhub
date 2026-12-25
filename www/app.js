@@ -1247,3 +1247,268 @@
   loadBuildInfoAndCheckUpdate(false);
   enterAppFlow();
 })();
+// SH_V2_HOOKS: Bilincli Acilis, Kota, Haftalik Karsilastirma, Odak Modu ve Klasorler
+(() => {
+  const storeKey = "sosyalhub_v1_data";
+  let activeFolder = "all";
+  let reorderMode = false;
+  let pendingApp = null;
+  let pendingForceWeb = false;
+  let mpTimer = null;
+  let draggedId = null;
+
+  function readStore() {
+    try { return JSON.parse(localStorage.getItem(storeKey) || "{}"); } catch { return {}; }
+  }
+  function writeStore(st) {
+    try { localStorage.setItem(storeKey, JSON.stringify(st)); } catch {}
+  }
+  function todayKey(d = new Date()) {
+    return `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,"0")}-${String(d.getDate()).padStart(2,"0")}`;
+  }
+  function ensureDefaults(st) {
+    st.settings = Object.assign({ mindfulPause: true, mindfulSeconds: 4, limitAlert: true, goalLaunches: 20 }, st.settings || {});
+    if (!Array.isArray(st.folders) || !st.folders.length) st.folders = ["Genel", "ş", "Eğlence"];
+    if (!Array.isArray(st.focusPackages)) st.focusPackages = ["com.instagram.android", "com.zhiliaoapp.musically", "com.twitter.android"];
+    if (typeof st.focusEndTs !== "number") st.focusEndTs = 0;
+    return st;
+  }
+
+  function renderFoldersAndFocus() {
+    const st = ensureDefaults(readStore());
+    const fBar = document.getElementById("folderChipBar");
+    if (fBar) {
+      const chips = ["all", ...st.folders].map(f => {
+        const lbl = f === "all" ? "Tüm Klasörler" : f;
+        return `<button type="button" class="chip ${activeFolder === f ? "active" : ""}" data-sh-folder="${f}">${lbl}</button>`;
+      });
+      fBar.innerHTML = chips.join("");
+    }
+    const now = Date.now();
+    const isAct = st.focusEndTs > now;
+    const bar = document.getElementById("focusBar");
+    const lbl = document.getElementById("focusStatusLabel");
+    const sub = document.getElementById("focusSubLabel");
+    const btn = document.getElementById("openFocusModalBtn");
+    if (bar && lbl && sub && btn) {
+      if (isAct) {
+        const rem = Math.max(0, Math.ceil((st.focusEndTs - now) / 1000));
+        bar.classList.add("active");
+        lbl.textContent = `Odak Modu Aktif (${String(Math.floor(rem/60)).padStart(2,"0")}:${String(rem%60).padStart(2,"0")})`;
+        sub.textContent = `${st.focusPackages.length} uygulama kilitli`;
+        btn.textContent = "Yönet";
+      } else {
+        bar.classList.remove("active");
+        lbl.textContent = "Odak Modu Kapalı";
+        sub.textContent = "Seçili uygulamaları geçici kilitle";
+        btn.textContent = "Odak Başlat";
+      }
+    }
+
+    const logs = Array.isArray(st.logs) ? st.logs : [];
+    const cur7 = logs.filter(l => l.ts >= now - 7*86400000).length;
+    const prev7 = logs.filter(l => l.ts >= now - 14*86400000 && l.ts < now - 7*86400000).length;
+    const pct = prev7 > 0 ? Math.round(((cur7 - prev7) / prev7) * 100) : (cur7 > 0 ? 100 : 0);
+    const bEl = document.getElementById("compareDeltaBadge");
+    const cEl = document.getElementById("weeklyCompareBody");
+    if (bEl) bEl.textContent = (pct > 0 ? `+${pct}%` : `${pct}%`);
+    if (cEl) cEl.innerHTML = `<div class="compare-box"><strong>${cur7}</strong><small>Bu Hafta</small></div><div class="compare-box"><strong>${prev7}</strong><small>Geçen Hafta</small></div><div class="compare-box"><strong>${pct <= 0 ? "Azaldı" : "Arttı"}</strong><small>Trend</small></div>`;
+
+    const grid = document.getElementById("appGrid");
+    if (!grid) return;
+    const tk = todayKey();
+    const apps = Array.isArray(st.apps) ? st.apps : [];
+    const appMap = new Map(apps.map(a => [a.id, a]));
+    const lockedSet = new Set(isAct ? st.focusPackages : []);
+
+    grid.querySelectorAll(".app-tile").forEach(tile => {
+      const app = appMap.get(tile.dataset.appId);
+      if (!app) return;
+      const folderOk = activeFolder === "all" || (app.folder || "Genel") === activeFolder;
+      tile.style.display = folderOk ? "" : "none";
+      const isLocked = Boolean(app.packageName && lockedSet.has(app.packageName));
+      tile.classList.toggle("locked", isLocked);
+      tile.setAttribute("draggable", reorderMode ? "true" : "false");
+      const cnt = logs.filter(l => l.date === tk && l.appId === app.id).length;
+      const quota = Number(app.quota || 0);
+      const badge = tile.querySelector(".tile-badge");
+      if (badge && quota > 0 && cnt >= quota) badge.style.background = "var(--danger)";
+      let ctrl = tile.querySelector(".reorder-controls");
+      const menuBtn = tile.querySelector(".tile-menu-btn");
+      if (reorderMode) {
+        if (menuBtn) menuBtn.style.display = "none";
+        if (!ctrl) {
+          ctrl = document.createElement("div");
+          ctrl.className = "reorder-controls";
+          ctrl.innerHTML = `<button type="button" data-sh-dir="-1" data-sh-id="${app.id}">◀</button><button type="button" data-sh-dir="1" data-sh-id="${app.id}">▶</button>`;
+          tile.appendChild(ctrl);
+        }
+      } else {
+        if (ctrl) ctrl.remove();
+        if (menuBtn) menuBtn.style.display = "";
+      }
+    });
+  }
+
+  document.addEventListener("click", (e) => {
+    const fChip = e.target.closest("[data-sh-folder]");
+    if (fChip) { activeFolder = fChip.dataset.shFolder; renderFoldersAndFocus(); return; }
+
+    const dirBtn = e.target.closest("[data-sh-dir]");
+    if (dirBtn) {
+      e.stopPropagation();
+      const st = ensureDefaults(readStore());
+      const i = st.apps.findIndex(a => a.id === dirBtn.dataset.shId);
+      const j = i + Number(dirBtn.dataset.shDir || 0);
+      if (i >= 0 && j >= 0 && j < st.apps.length) {
+        const tmp = st.apps[i]; st.apps[i] = st.apps[j]; st.apps[j] = tmp;
+        writeStore(st); renderFoldersAndFocus();
+      }
+      return;
+    }
+
+    if (e.target.closest("#toggleReorderBtn")) {
+      reorderMode = !reorderMode;
+      e.target.closest("#toggleReorderBtn").classList.toggle("active", reorderMode);
+      renderFoldersAndFocus();
+      return;
+    }
+
+    if (e.target.closest("#manageFoldersBtn")) {
+      const st = ensureDefaults(readStore());
+      const box = document.getElementById("folderListBox");
+      box.innerHTML = st.folders.map(f => `<div class="list-btn"><span>📁 ${f}</span>${f !== "Genel" ? `<button type="button" class="link-btn" data-del-f="${f}">Sil</button>` : `<span class="muted-small">Varsayılan</span>`}</div>`).join("");
+      box.querySelectorAll("[data-del-f]").forEach(b => b.addEventListener("click", () => {
+        const s2 = ensureDefaults(readStore());
+        s2.folders = s2.folders.filter(x => x !== b.dataset.delF);
+        s2.apps.forEach(a => { if (a.folder === b.dataset.delF) a.folder = "Genel"; });
+        if (activeFolder === b.dataset.delF) activeFolder = "all";
+        writeStore(s2); renderFoldersAndFocus(); b.parentElement.remove();
+      }));
+      document.getElementById("folderModal").classList.remove("hidden");
+      return;
+    }
+
+    if (e.target.closest("#openFocusModalBtn")) {
+      const st = ensureDefaults(readStore());
+      const isAct = st.focusEndTs > Date.now();
+      document.getElementById("focusActiveBox").classList.toggle("hidden", !isAct);
+      document.getElementById("focusSetupBox").classList.toggle("hidden", isAct);
+      const set = new Set(st.focusPackages);
+      document.getElementById("focusAppChecklist").innerHTML = (st.apps || []).filter(a => !a.hidden && a.packageName)
+        .map(a => `<label class="check-pill"><input type="checkbox" value="${a.packageName}" ${set.has(a.packageName) ? "checked" : ""} /><span>${a.name}</span></label>`).join("");
+      document.getElementById("focusModal").classList.remove("hidden");
+      return;
+    }
+
+    if (e.target.closest("#startFocusBtn")) {
+      const st = ensureDefaults(readStore());
+      const mins = Number(document.getElementById("focusDurationSelect").value) || 25;
+      st.focusPackages = Array.from(document.querySelectorAll("#focusAppChecklist input:checked")).map(i => i.value);
+      st.focusEndTs = Date.now() + mins * 60000;
+      writeStore(st); document.getElementById("focusModal").classList.add("hidden"); renderFoldersAndFocus();
+      return;
+    }
+
+    if (e.target.closest("#stopFocusBtn")) {
+      const st = ensureDefaults(readStore());
+      st.focusEndTs = 0; writeStore(st); document.getElementById("focusModal").classList.add("hidden"); renderFoldersAndFocus();
+      return;
+    }
+
+    if (e.target.closest("#aaQuotaBtn") || e.target.closest("#aaFolderBtn")) {
+      const title = document.getElementById("aaTitle").textContent;
+      const st = ensureDefaults(readStore());
+      const app = (st.apps || []).find(a => a.name === title);
+      if (!app) return;
+      document.getElementById("appActionModal").classList.add("hidden");
+      document.getElementById("quotaModalTitle").textContent = `${app.name} — Kota & Klasör`;
+      document.getElementById("quotaLimitInput").value = String(Number(app.quota || 0));
+      document.getElementById("quotaFolderSelect").innerHTML = st.folders.map(f => `<option value="${f}" ${(app.folder||"Genel")===f?"selected":""}>${f}</option>`).join("");
+      document.getElementById("quotaForm").dataset.appId = app.id;
+      document.getElementById("quotaModal").classList.remove("hidden");
+      return;
+    }
+
+    const tile = e.target.closest(".app-tile");
+    if (tile && !reorderMode && !e.target.closest(".tile-menu-btn")) {
+      const st = ensureDefaults(readStore());
+      const app = (st.apps || []).find(a => a.id === tile.dataset.appId);
+      if (!app) return;
+      if (app.packageName && st.focusEndTs > Date.now() && st.focusPackages.includes(app.packageName)) {
+        e.stopImmediatePropagation();
+        alert(`🔒 ${app.name} şu an Odak Modu ile kilitli.`);
+        return;
+      }
+      if (st.settings.mindfulPause && !tile.dataset.mpBypass) {
+        e.stopImmediatePropagation();
+        pendingApp = app;
+        const cnt = (st.logs || []).filter(l => l.date === todayKey() && l.appId === app.id).length;
+        const q = Number(app.quota || 0);
+        document.getElementById("mpTitle").textContent = `${app.name} — Nefes Molası`;
+        document.getElementById("mpContext").textContent = cnt > 0 ? `Bugün ${cnt} kez açtın. Gerçekten açmak istiyor musun?` : "Kısa bir mola: Devam etmek istiyor musun?";
+        const qw = document.getElementById("mpQuotaWarn");
+        if (q > 0) { qw.textContent = cnt >= q ? `⚠ Kota aşıldı (${cnt}/${q})` : `Kota: ${cnt}/${q}`; qw.classList.remove("hidden"); } else qw.classList.add("hidden");
+        let left = Math.max(3, Math.min(10, Number(st.settings.mindfulSeconds || 4)));
+        const cd = document.getElementById("mpCountdown");
+        const pb = document.getElementById("mpProceedBtn");
+        cd.textContent = String(left); pb.disabled = true;
+        document.getElementById("mindfulModal").classList.remove("hidden");
+        clearInterval(mpTimer);
+        mpTimer = setInterval(() => { left--; if (left <= 0) { clearInterval(mpTimer); cd.textContent = "✓"; pb.disabled = false; } else cd.textContent = String(left); }, 1000);
+      }
+    }
+  }, true);
+
+  document.addEventListener("submit", (e) => {
+    if (e.target && e.target.id === "addFolderForm") {
+      e.preventDefault();
+      const inp = document.getElementById("newFolderInput");
+      const name = inp.value.trim();
+      if (!name) return;
+      const st = ensureDefaults(readStore());
+      if (!st.folders.includes(name)) { st.folders.push(name); writeStore(st); }
+      inp.value = ""; renderFoldersAndFocus();
+      document.getElementById("folderModal").classList.add("hidden");
+    }
+    if (e.target && e.target.id === "quotaForm") {
+      e.preventDefault();
+      const id = e.target.dataset.appId;
+      const st = ensureDefaults(readStore());
+      const app = (st.apps || []).find(a => a.id === id);
+      if (app) {
+        app.quota = Math.max(0, Number(document.getElementById("quotaLimitInput").value) || 0);
+        app.folder = document.getElementById("quotaFolderSelect").value || "Genel";
+        writeStore(st); renderFoldersAndFocus();
+      }
+      document.getElementById("quotaModal").classList.add("hidden");
+    }
+  });
+
+  document.getElementById("mpCancelBtn")?.addEventListener("click", () => {
+    clearInterval(mpTimer); pendingApp = null; document.getElementById("mindfulModal").classList.add("hidden");
+  });
+  document.getElementById("mpProceedBtn")?.addEventListener("click", () => {
+    const app = pendingApp; pendingApp = null;
+    document.getElementById("mindfulModal").classList.add("hidden");
+    if (!app) return;
+    const tile = document.querySelector(`.app-tile[data-app-id="${app.id}"]`);
+    if (tile) { tile.dataset.mpBypass = "1"; tile.click(); delete tile.dataset.mpBypass; }
+  });
+  document.getElementById("mindfulPauseToggle")?.addEventListener("change", (e) => {
+    const st = ensureDefaults(readStore()); st.settings.mindfulPause = e.target.checked; writeStore(st);
+  });
+  document.getElementById("mindfulSecondsInput")?.addEventListener("change", (e) => {
+    const st = ensureDefaults(readStore()); st.settings.mindfulSeconds = Math.max(3, Math.min(10, Number(e.target.value) || 4)); writeStore(st);
+  });
+
+  const mpToggle = document.getElementById("mindfulPauseToggle");
+  const mpSec = document.getElementById("mindfulSecondsInput");
+  if (mpToggle || mpSec) {
+    const st = ensureDefaults(readStore());
+    if (mpToggle) mpToggle.checked = Boolean(st.settings.mindfulPause);
+    if (mpSec) mpSec.value = String(st.settings.mindfulSeconds || 4);
+  }
+  setInterval(renderFoldersAndFocus, 1000);
+  setTimeout(renderFoldersAndFocus, 250);
+})();

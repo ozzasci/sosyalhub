@@ -128,7 +128,9 @@
     <main class="main-scroll" id="mainScroll">
       <!-- 1. ANA EKRAN: SOSYAL MEDYA İKONLARI -->
       <section id="tabHome" class="tab-pane">
-        <div class="goal-banner" id="homeGoalBanner">
+        <div class="focus-bar" id="focusBar"><div class="focus-bar-left"><span class="focus-dot" id="focusDot"></span><div><strong id="focusStatusLabel">Odak Modu Kapalı</strong><div class="muted-small" id="focusSubLabel">Seçili uygulamaları geçici kilitle</div></div></div><button type="button" class="secondary-btn compact" id="openFocusModalBtn">Odak Başlat</button></div>
+
+<div class="goal-banner" id="homeGoalBanner">
           <div class="goal-banner-top">
             <div>
               <strong id="homeTodayLabel">Bugün: 0 açılış</strong>
@@ -154,7 +156,9 @@
           <button type="button" class="chip" data-cat="topluluk">Müzik / Topluluk</button>
         </div>
 
-        <div class="app-grid cols-4" id="appGrid"></div>
+        <div class="toolbar-strip" id="folderStrip"><div class="chip-bar" id="folderChipBar"></div><div class="sort-actions"><button type="button" class="mini-pill-btn" id="manageFoldersBtn">📁 Klasör</button><button type="button" class="mini-pill-btn" id="toggleReorderBtn">↕ Sırala</button></div></div>
+
+<div class="app-grid cols-4" id="appGrid"></div>
 
         <div class="home-tip" id="homeScanBanner">
           <span>Telefonundaki gerçek ikonları ve yüklü uygulamaları görmek için <strong>Cihazı Tara</strong> butonuna dokun.</span>
@@ -193,7 +197,9 @@
             <h3>Uygulama Bazlı Sıralama</h3>
             <button type="button" class="link-btn" id="refreshStatsBtn">↻ Yenile</button>
           </div>
-          <div id="statsRankList" class="rank-list"></div>
+          <div class="card-panel" id="weeklyCompareCard"><div class="panel-head"><h3>Haftalık Karşılaştırma</h3><span class="status-chip" id="compareDeltaBadge">0%</span></div><div class="compare-grid" id="weeklyCompareBody"></div></div>
+
+<div id="statsRankList" class="rank-list"></div>
         </div>
       </section>
 
@@ -272,7 +278,7 @@
           <div class="panel-head"><h3>Başlatma ve Günlük Limitler</h3></div>
           <div class="setting-row">
             <div><strong>Açmadan Önce Onay Sor</strong><div class="muted-small">Kazara tıklamaları azaltır</div></div>
-            <input type="checkbox" id="confirmLaunchToggle" class="toggle-switch" />
+            <input type="checkbox" id="mindfulPauseToggle" class="toggle-switch" checked /><div class="muted-small">Mola (sn): <input type="number" id="mindfulSecondsInput" class="compact-input" min="3" max="10" value="4" style="width:56px;padding:3px 6px;" /></div></div><div class="setting-row"><div><strong>Açmadan Önce Onay Sor</strong></div><input type="checkbox" id="confirmLaunchToggle" class="toggle-switch" />
           </div>
           <div class="setting-row">
             <div><strong>Yüklü Değilse Web'de Aç</strong><div class="muted-small">Uygulama yoksa tarayıcıya geç</div></div>
@@ -417,7 +423,7 @@
       </div>
       <div class="action-list">
         <button type="button" class="list-btn" id="aaLaunchBtn">▶ Uygulamayı Aç</button>
-        <button type="button" class="list-btn" id="aaFavBtn">⭐ Favoriye Ekle / Çıkar</button>
+        <button type="button" class="list-btn" id="aaFavBtn">⭐ Favoriye Ekle / Çıkar</button><button type="button" class="list-btn" id="aaQuotaBtn">⏱ Uygulama Kotası <span class="muted-small" id="aaQuotaLabel">Limitsiz</span></button><button type="button" class="list-btn" id="aaFolderBtn">📁 Klasör Ata <span class="muted-small" id="aaFolderLabel">Genel</span></button>
         <button type="button" class="list-btn" id="aaWebBtn">🌐 Web Sürümünü Aç</button>
         <button type="button" class="list-btn" id="aaStoreBtn">🛍 Google Play'de Göster</button>
         <button type="button" class="list-btn" id="aaInfoBtn">ℹ Sistem Uygulama Bilgisi</button>
@@ -469,7 +475,11 @@
     </div>
   </div>
 
-  <div id="toast" class="toast hidden"></div>
+  <div id="mindfulModal" class="modal-backdrop hidden"><div class="modal-sheet"><div class="modal-head"><h3 id="mpTitle">Nefes Molası</h3><button type="button" class="icon-btn" data-close-modal="mindfulModal">✕</button></div><div class="mindful-box"><div class="mp-ring" id="mpCountdown">4</div><p id="mpContext" class="muted-text" style="text-align:center;"></p><div id="mpQuotaWarn" class="quota-warn hidden"></div></div><div class="field-row" style="margin-top:14px;"><button type="button" class="secondary-btn full-btn" id="mpCancelBtn">Vazgeç</button><button type="button" class="primary-btn full-btn" id="mpProceedBtn" disabled>Yine de Aç</button></div></div></div>
+<div id="focusModal" class="modal-backdrop hidden"><div class="modal-sheet"><div class="modal-head"><h3>Odak Modu</h3><button type="button" class="icon-btn" data-close-modal="focusModal">✕</button></div><div id="focusActiveBox" class="focus-active-box hidden"><div class="mp-ring small" id="focusRemainingLabel">00:00</div><p class="muted-text" style="text-align:center;">Seçili uygulamalar kilitli.</p><button type="button" class="secondary-btn full-btn" id="stopFocusBtn" style="margin-top:10px;">Odak Modunu Bitir</button></div><div id="focusSetupBox" class="auth-form"><div class="field"><label for="focusDurationSelect">Süre</label><select id="focusDurationSelect"><option value="15">15 dk</option><option value="25">25 dk</option><option value="45" selected>45 dk</option><option value="60">60 dk</option><option value="120">120 dk</option></select></div><div class="field"><label>Kilitlenecek Uygulamalar</label><div id="focusAppChecklist" class="checklist-box"></div></div><button type="button" class="primary-btn full-btn" id="startFocusBtn">🔒 Odak Modunu Başlat</button></div></div></div>
+<div id="folderModal" class="modal-backdrop hidden"><div class="modal-sheet"><div class="modal-head"><h3>Klasörler</h3><button type="button" class="icon-btn" data-close-modal="folderModal">✕</button></div><form id="addFolderForm" class="field-row" style="margin-bottom:10px;"><input id="newFolderInput" type="text" maxlength="18" placeholder="Yeni klasör adı" style="flex:1;" /><button type="submit" class="primary-btn compact">Ekle</button></form><div id="folderListBox" class="action-list"></div></div></div>
+<div id="quotaModal" class="modal-backdrop hidden"><div class="modal-sheet"><div class="modal-head"><h3 id="quotaModalTitle">Kota & Klasör</h3><button type="button" class="icon-btn" data-close-modal="quotaModal">✕</button></div><form id="quotaForm" class="auth-form"><div class="field"><label for="quotaLimitInput">Günlük Açılış Kotası (0 = limitsiz)</label><input id="quotaLimitInput" type="number" min="0" max="200" value="0" /></div><div class="field"><label for="quotaFolderSelect">Klasör</label><select id="quotaFolderSelect"></select></div><button type="submit" class="primary-btn full-btn">Kaydet</button></form></div></div>
+<div id="toast" class="toast hidden"></div>
 
   <script src="app.js"></script>
 </body>
