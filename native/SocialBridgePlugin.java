@@ -482,8 +482,10 @@ public class SocialBridgePlugin extends Plugin {
                 conn.setReadTimeout(60000);
                 conn.connect();
 
-                if (conn.getResponseCode() >= 400) {
-                    new Handler(Looper.getMainLooper()).post(() -> call.reject("Indirme hatasi: HTTP " + conn.getResponseCode()));
+                int code = conn.getResponseCode();
+                if (code >= 400) {
+                    final String errMsg = "Indirme hatasi: HTTP " + code;
+                    new Handler(Looper.getMainLooper()).post(() -> call.reject(errMsg));
                     return;
                 }
 
