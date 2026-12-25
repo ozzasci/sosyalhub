@@ -14,7 +14,16 @@ import android.graphics.Canvas;
 import android.graphics.drawable.Drawable;
 import android.net.Uri;
 import android.os.Build;
+import android.os.Handler;
+import android.os.Looper;
 import android.os.Process;
+import androidx.core.content.FileProvider;
+import java.io.File;
+import java.io.FileOutputStream;
+import java.io.InputStream;
+import java.net.HttpURLConnection;
+import java.net.URL;
+import java.util.concurrent.Executors;
 import android.provider.Settings;
 import android.util.Base64;
 
@@ -439,5 +448,66 @@ public class SocialBridgePlugin extends Plugin {
             ret.put("daily", new JSArray());
             call.resolve(ret);
         }
+    }
+
+    @PluginMethod
+    public void downloadAndInstallApk(PluginCall call) {
+        String urlStr = call.getString("url", "").trim();
+        if (urlStr.isEmpty()) {
+            call.reject("APK URL bos");
+            return;
+        }
+        Context ctx = getContext();
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O && !ctx.getPackageManager().canRequestPackageInstalls()) {
+            try {
+                Intent intent = new Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES, Uri.parse("package:" + ctx.getPackageName()));
+                intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+                ctx.startActivity(intent);
+            } catch (Exception ignore) {}
+            JSObject r = new JSObject();
+            r.put("needsPermission", true);
+            call.resolve(r);
+            return;
+        }
+
+        Executors.newSingleThreadExecutor().execute(() -> {
+            try {
+                File dir = new File(ctx.getCacheDir(), "updates");
+                if (!dir.exists()) dir.mkdirs();
+                File apkFile = new File(dir, "sosyalhub-update.apk");
+
+                HttpURLConnection conn = (HttpURLConnection) new URL(urlStr).openConnection();
+                conn.setInstanceFollowRedirects(true);
+                conn.setConnectTimeout(20000);
+                conn.setReadTimeout(60000);
+                conn.connect();
+
+                if (conn.getResponseCode() >= 400) {
+                    new Handler(Looper.getMainLooper()).post(() -> call.reject("Indirme hatasi: HTTP " + conn.getResponseCode()));
+                    return;
+                }
+
+                try (InputStream in = conn.getInputStream(); FileOutputStream out = new FileOutputStream(apkFile)) {
+                    byte[] buf = new byte[16384];
+                    int n;
+                    while ((n = in.read(buf)) != -1) {
+                        out.write(buf, 0, n);
+                    }
+                    out.flush();
+                }
+
+                Uri apkUri = FileProvider.getUriForFile(ctx, ctx.getPackageName() + ".fileprovider", apkFile);
+                Intent install = new Intent(Intent.ACTION_VIEW);
+                install.setDataAndType(apkUri, "application/vnd.android.package-archive");
+                install.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION | Intent.FLAG_ACTIVITY_NEW_TASK);
+                ctx.startActivity(install);
+
+                JSObject ret = new JSObject();
+                ret.put("started", true);
+                new Handler(Looper.getMainLooper()).post(() -> call.resolve(ret));
+            } catch (Exception e) {
+                new Handler(Looper.getMainLooper()).post(() -> call.reject("APK indirilemedi: " + e.getMessage()));
+            }
+        });
     }
 }

@@ -1512,3 +1512,75 @@
   setInterval(renderFoldersAndFocus, 1000);
   setTimeout(renderFoldersAndFocus, 250);
 })();
+// SH_AUTO_UPDATER: Yeni APK tespit edip kullanici onayindan sonra indirir ve kurulumu baslatir
+(() => {
+  const CHECK_COOLDOWN_MS = 6 * 3600 * 1000;
+  const LAST_CHECK_KEY = "sosyalhub_last_update_check";
+
+  async function checkForApkUpdate(interactive = false) {
+    try {
+      const r = await fetch("./build-info.json?t=" + Date.now());
+      if (!r.ok) return;
+      const localInfo = await r.json();
+      const repo = String(localInfo.repo || "").trim();
+      if (!repo) {
+        if (interactive) alert(`Kurulu sürüm: v${localInfo.version} (#${localInfo.buildNumber})`);
+        return;
+      }
+
+      const ghRes = await fetch(`https://api.github.com/repos/${repo}/releases/latest`);
+      if (!ghRes.ok) {
+        if (interactive) alert("Sürüm bilgisi alınamadı.");
+        return;
+      }
+      const rel = await ghRes.json();
+      const apkAsset = Array.isArray(rel.assets) ? rel.assets.find(a => /\.apk$/i.test(a.name || "")) : null;
+      if (!apkAsset || !apkAsset.browser_download_url) {
+        if (interactive) alert("Yayında APK dosyası bulunamadı.");
+        return;
+      }
+
+      const m = String(rel.body || "").match(/#(\d+)/);
+      const remoteBuild = m ? Number(m[1]) : 0;
+      const localBuild = Number(localInfo.buildNumber || 0);
+      const sizeDiff = Number(localInfo.apkSize || 0) > 0 && Number(apkAsset.size || 0) !== Number(localInfo.apkSize || 0);
+      const hasUpdate = (remoteBuild > localBuild) || sizeDiff;
+
+      if (!hasUpdate) {
+        if (interactive) alert("Uygulamanız güncel.");
+        return;
+      }
+
+      const ok = confirm(`Yeni SosyalHub sürümü hazır (Derleme #${remoteBuild || "yeni"}). Şimdi indirip kuruluma geçilsin mi?`);
+      if (!ok) return;
+
+      const cap = window.Capacitor;
+      const nativeBridge = cap && cap.Plugins && cap.Plugins.SocialBridge;
+      const isNativeApp = Boolean(nativeBridge && cap.isNativePlatform && cap.isNativePlatform());
+
+      if (isNativeApp && typeof nativeBridge.downloadAndInstallApk === "function") {
+        const res = await nativeBridge.downloadAndInstallApk({ url: apkAsset.browser_download_url });
+        if (res && res.needsPermission) {
+          alert("Kurulum için 'Bilinmeyen kaynaklardan yükle' iznini açıp tekrar onaylayın.");
+        }
+      } else {
+        window.open(apkAsset.browser_download_url, "_blank", "noopener");
+      }
+    } catch {
+      if (interactive) alert("Güncelleme kontrolü şu an yapılamadı.");
+    }
+  }
+
+  document.addEventListener("click", (e) => {
+    if (e.target && e.target.closest("#checkUpdateBtn")) {
+      e.stopImmediatePropagation();
+      checkForApkUpdate(true);
+    }
+  }, true);
+
+  const lastCheck = Number(localStorage.getItem(LAST_CHECK_KEY) || 0);
+  if (Date.now() - lastCheck > CHECK_COOLDOWN_MS) {
+    localStorage.setItem(LAST_CHECK_KEY, String(Date.now()));
+    setTimeout(() => checkForApkUpdate(false), 1800);
+  }
+})();

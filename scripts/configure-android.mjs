@@ -143,3 +143,33 @@ if (fs.existsSync(resRoot) && fs.existsSync(splashSrcDir)) {
   }
   console.log("Guncellendi: Splash ve ikon dosyalari");
 }
+// FileProvider (APK kurulumu icin)
+const xmlDir = path.resolve("android/app/src/main/res/xml");
+fs.mkdirSync(xmlDir, { recursive: true });
+const fpXmlPath = path.join(xmlDir, "file_paths.xml");
+if (!fs.existsSync(fpXmlPath)) {
+  fs.writeFileSync(fpXmlPath, `<?xml version="1.0" encoding="utf-8"?>
+<paths>
+    <cache-path name="apk_cache" path="updates/" />
+    <external-cache-path name="ext_apk_cache" path="updates/" />
+</paths>
+`, "utf8");
+}
+const manifestPathFp = path.resolve("android/app/src/main/AndroidManifest.xml");
+if (fs.existsSync(manifestPathFp)) {
+  let mXml = fs.readFileSync(manifestPathFp, "utf8");
+  if (!mXml.includes("androidx.core.content.FileProvider")) {
+    const prov = `        <provider
+            android:name="androidx.core.content.FileProvider"
+            android:authorities="${applicationId}.fileprovider"
+            android:exported="false"
+            android:grantUriPermissions="true">
+            <meta-data
+                android:name="android.support.FILE_PROVIDER_PATHS"
+                android:resource="@xml/file_paths" />
+        </provider>
+`;
+    mXml = mXml.replace("</application>", prov + "</application>");
+    fs.writeFileSync(manifestPathFp, mXml, "utf8");
+  }
+}

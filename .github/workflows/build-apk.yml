@@ -72,6 +72,9 @@ jobs:
       - name: APK dosyasini adlandir
         run: |
           cp android/app/build/outputs/apk/release/app-release.apk sosyalhub.apk
+          APK_BYTES=$(stat -c%s sosyalhub.apk 2>/dev/null || wc -c < sosyalhub.apk)
+          APK_TIME=$(date -u +%Y-%m-%dT%H:%M:%SZ)
+          APK_BYTES=$APK_BYTES APK_TIME=$APK_TIME node -e 'const fs=require("fs");const p="www/build-info.json";const i=JSON.parse(fs.readFileSync(p,"utf8"));i.apkSize=Number(process.env.APK_BYTES||0);i.apkUpdatedAt=process.env.APK_TIME||"";fs.writeFileSync(p,JSON.stringify(i,null,2));'
 
       - name: Artifact olarak yukle
         uses: actions/upload-artifact@v4
