@@ -450,7 +450,7 @@ public class SocialBridgePlugin extends Plugin {
         }
     }
 
-    @PluginMethod
+        @PluginMethod
     public void downloadAndInstallApk(PluginCall call) {
         String urlStr = call.getString("url", "").trim();
         if (urlStr.isEmpty()) {
@@ -458,11 +458,13 @@ public class SocialBridgePlugin extends Plugin {
             return;
         }
         Context ctx = getContext();
+        android.app.Activity act = getActivity();
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O && !ctx.getPackageManager().canRequestPackageInstalls()) {
             try {
                 Intent intent = new Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES, Uri.parse("package:" + ctx.getPackageName()));
                 intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
-                ctx.startActivity(intent);
+                if (act != null) act.startActivity(intent);
+                else ctx.startActivity(intent);
             } catch (Exception ignore) {}
             JSObject r = new JSObject();
             r.put("needsPermission", true);
@@ -478,8 +480,10 @@ public class SocialBridgePlugin extends Plugin {
 
                 HttpURLConnection conn = (HttpURLConnection) new URL(urlStr).openConnection();
                 conn.setInstanceFollowRedirects(true);
+                conn.setRequestProperty("User-Agent", "SosyalHub-Updater");
+                conn.setRequestProperty("Accept", "application/octet-stream");
                 conn.setConnectTimeout(20000);
-                conn.setReadTimeout(60000);
+                conn.setReadTimeout(90000);
                 conn.connect();
 
                 int code = conn.getResponseCode();
@@ -489,24 +493,46 @@ public class SocialBridgePlugin extends Plugin {
                     return;
                 }
 
+                long totalBytes = 0L;
+                byte[] header = new byte[2];
                 try (InputStream in = conn.getInputStream(); FileOutputStream out = new FileOutputStream(apkFile)) {
                     byte[] buf = new byte[16384];
                     int n;
+                    boolean headerChecked = false;
                     while ((n = in.read(buf)) != -1) {
+                        if (!headerChecked && n >= 2) {
+                            header[0] = buf[0];
+                            header[1] = buf[1];
+                            headerChecked = true;
+                        }
                         out.write(buf, 0, n);
+                        totalBytes += n;
                     }
                     out.flush();
+                }
+
+                if (totalBytes < 1024 * 100 || header[0] != 'P' || header[1] != 'K') {
+                    new Handler(Looper.getMainLooper()).post(() -> call.reject("Gecersiz APK dosyasi indirildi (" + totalBytes + " bayt)."));
+                    return;
                 }
 
                 Uri apkUri = FileProvider.getUriForFile(ctx, ctx.getPackageName() + ".fileprovider", apkFile);
                 Intent install = new Intent(Intent.ACTION_VIEW);
                 install.setDataAndType(apkUri, "application/vnd.android.package-archive");
-                install.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION | Intent.FLAG_ACTIVITY_NEW_TASK);
-                ctx.startActivity(install);
+                install.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION | Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_CLEAR_TOP);
 
-                JSObject ret = new JSObject();
-                ret.put("started", true);
-                new Handler(Looper.getMainLooper()).post(() -> call.resolve(ret));
+                new Handler(Looper.getMainLooper()).post(() -> {
+                    try {
+                        if (act != null && !act.isFinishing()) act.startActivity(install);
+                        else ctx.startActivity(install);
+                        JSObject ret = new JSObject();
+                        ret.put("started", true);
+                        ret.put("bytes", totalBytes);
+                        call.resolve(ret);
+                    } catch (Exception ex) {
+                        call.reject("Kurulum ekranı acilamadi: " + ex.getMessage());
+                    }
+                });
             } catch (Exception e) {
                 new Handler(Looper.getMainLooper()).post(() -> call.reject("APK indirilemedi: " + e.getMessage()));
             }
