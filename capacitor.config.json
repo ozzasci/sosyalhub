@@ -1,0 +1,15 @@
+{
+  "appId": "com.sosyalhub.app",
+  "appName": "SosyalHub",
+  "webDir": "www",
+  "server": {
+    "androidScheme": "https"
+  },
+  "plugins": {
+    "SplashScreen": {
+      "launchAutoHide": true,
+      "launchShowDuration": 1200,
+      "backgroundColor": "#0b1120"
+    }
+  }
+}

@@ -1,0 +1,476 @@
+<!DOCTYPE html>
+<html lang="tr" data-theme="dark" data-accent="emerald">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
+  <meta name="theme-color" content="#0b1120" id="metaThemeColor" />
+  <title>SosyalHub — Sosyal Medya Merkezi</title>
+  <link rel="icon" type="image/svg+xml" href="icon.svg" />
+  <link rel="manifest" href="manifest.json" />
+  <link rel="stylesheet" href="style.css" />
+</head>
+<body>
+  <!-- PIN KİLİT EKRANI -->
+  <div id="pinLockOverlay" class="overlay-screen hidden" role="dialog" aria-modal="true" aria-label="PIN Kilidi">
+    <div class="pin-card">
+      <div class="brand-logo-wrap">
+        <img src="icon.svg" alt="SosyalHub" class="auth-logo" />
+      </div>
+      <h2>PIN Kilidi</h2>
+      <p class="muted-text" id="pinLockUserLabel">Devam etmek için 4 haneli PIN kodunu girin.</p>
+      <div class="pin-dots" id="pinLockDots">
+        <span></span><span></span><span></span><span></span>
+      </div>
+      <div class="pin-error" id="pinLockError"></div>
+      <div class="pin-pad" id="pinPad">
+        <button type="button" data-pin-key="1">1</button>
+        <button type="button" data-pin-key="2">2</button>
+        <button type="button" data-pin-key="3">3</button>
+        <button type="button" data-pin-key="4">4</button>
+        <button type="button" data-pin-key="5">5</button>
+        <button type="button" data-pin-key="6">6</button>
+        <button type="button" data-pin-key="7">7</button>
+        <button type="button" data-pin-key="8">8</button>
+        <button type="button" data-pin-key="9">9</button>
+        <button type="button" data-pin-key="clear" class="pin-fn">Sil</button>
+        <button type="button" data-pin-key="0">0</button>
+        <button type="button" data-pin-key="back" class="pin-fn">⌫</button>
+      </div>
+      <button type="button" class="link-btn" id="pinLogoutBtn" style="margin-top:12px;">Farklı Hesaba Geç</button>
+    </div>
+  </div>
+
+  <!-- KULLANICI GİRİŞ / KAYIT EKRANI -->
+  <section id="authView" class="auth-screen hidden">
+    <div class="auth-card">
+      <div class="brand-logo-wrap">
+        <img src="icon.svg" alt="SosyalHub" class="auth-logo" />
+        <div>
+          <h1 class="auth-title">SosyalHub</h1>
+          <p class="muted-text">Tüm sosyal medya uygulamaların, profilin ve istatistiklerin tek yerde.</p>
+        </div>
+      </div>
+
+      <div class="segmented-tabs" id="authTabs">
+        <button type="button" class="seg-btn active" data-auth-tab="register">Hesap Oluştur</button>
+        <button type="button" class="seg-btn" data-auth-tab="login">Giriş Yap</button>
+      </div>
+
+      <!-- KAYIT FORMU -->
+      <form id="registerForm" class="auth-form">
+        <div class="avatar-picker-row">
+          <div class="avatar-preview" id="regAvatarPreview">🚀</div>
+          <div class="avatar-choices" id="regAvatarChoices"></div>
+        </div>
+        <div class="field">
+          <label for="regName">Ad Soyad</label>
+          <input id="regName" type="text" required maxlength="32" placeholder="Örn: Oğuz Bulut" />
+        </div>
+        <div class="field">
+          <label for="regHandle">Kullanıcı Adı</label>
+          <input id="regHandle" type="text" required maxlength="24" placeholder="ornek_kullanici" />
+        </div>
+        <div class="field">
+          <label for="regEmail">E-posta (isteğe bağlı)</label>
+          <input id="regEmail" type="email" maxlength="60" placeholder="ad@ornek.com" />
+        </div>
+        <div class="field-row">
+          <div class="field">
+            <label for="regPin">4 Haneli PIN (isteğe bağlı)</label>
+            <input id="regPin" type="password" inputmode="numeric" maxlength="4" placeholder="••••" />
+          </div>
+          <div class="field">
+            <label for="regGoalMin">Günlük Hedef (dk)</label>
+            <input id="regGoalMin" type="number" min="10" max="600" value="90" />
+          </div>
+        </div>
+        <button type="submit" class="primary-btn full-btn">Hesabı Oluştur ve Başla</button>
+        <small class="hint-text">Hesabın bu cihazda yerel olarak saklanır; internet bağlantısı gerektirmez.</small>
+      </form>
+
+      <!-- GİRİŞ FORMU -->
+      <div id="loginPanel" class="auth-form hidden">
+        <div id="savedAccountsList" class="saved-accounts"></div>
+        <form id="loginForm" class="auth-form" style="margin-top:8px;">
+          <div class="field">
+            <label for="loginHandle">Kullanıcı Adı</label>
+            <input id="loginHandle" type="text" required maxlength="24" placeholder="@kullanici" />
+          </div>
+          <div class="field">
+            <label for="loginPin">PIN (varsa)</label>
+            <input id="loginPin" type="password" inputmode="numeric" maxlength="4" placeholder="••••" />
+          </div>
+          <button type="submit" class="primary-btn full-btn">Giriş Yap</button>
+        </form>
+      </div>
+    </div>
+  </section>
+
+  <!-- ANA UYGULAMA -->
+  <div id="mainApp" class="app-wrap hidden">
+    <!-- ÜST BAR -->
+    <header class="topbar">
+      <div class="topbar-left" id="topbarProfileTrigger">
+        <div class="mini-avatar" id="headerAvatar">🚀</div>
+        <div class="topbar-titles">
+          <h1 id="pageTitle">SosyalHub</h1>
+          <div class="topbar-sub" id="headerGreeting">Hoş geldin</div>
+        </div>
+      </div>
+      <div class="topbar-right">
+        <span class="streak-pill" id="headerStreak">🔥 1g</span>
+        <button type="button" class="icon-btn" id="quickScanBtn" title="Cihazdaki uygulamaları tara">↻</button>
+        <button type="button" class="icon-btn" id="quickAddAppBtn" title="Özel uygulama ekle">＋</button>
+      </div>
+    </header>
+
+    <!-- İÇERİK ALANI -->
+    <main class="main-scroll" id="mainScroll">
+      <!-- 1. ANA EKRAN: SOSYAL MEDYA İKONLARI -->
+      <section id="tabHome" class="tab-pane">
+        <div class="goal-banner" id="homeGoalBanner">
+          <div class="goal-banner-top">
+            <div>
+              <strong id="homeTodayLabel">Bugün: 0 açılış</strong>
+              <div class="muted-small" id="homeUsageSub">Günlük hedef: 90 dk • 20 açılış</div>
+            </div>
+            <span class="status-chip" id="homeSourceBadge">Uygulama İçi</span>
+          </div>
+          <div class="progress-track">
+            <div class="progress-fill" id="homeGoalFill" style="width:0%"></div>
+          </div>
+        </div>
+
+        <div class="search-row">
+          <input type="search" id="appSearchInput" class="search-input" placeholder="Uygulama ara... (Instagram, WhatsApp, X...)" />
+        </div>
+
+        <div class="chip-bar" id="homeCategoryBar">
+          <button type="button" class="chip active" data-cat="all">Tümü</button>
+          <button type="button" class="chip" data-cat="fav">⭐ Favoriler</button>
+          <button type="button" class="chip" data-cat="mesaj">Mesajlaşma</button>
+          <button type="button" class="chip" data-cat="video">Video</button>
+          <button type="button" class="chip" data-cat="sosyal">Sosyal Ağ</button>
+          <button type="button" class="chip" data-cat="topluluk">Müzik / Topluluk</button>
+        </div>
+
+        <div class="app-grid cols-4" id="appGrid"></div>
+
+        <div class="home-tip" id="homeScanBanner">
+          <span>Telefonundaki gerçek ikonları ve yüklü uygulamaları görmek için <strong>Cihazı Tara</strong> butonuna dokun.</span>
+          <button type="button" class="secondary-btn compact" id="bannerScanBtn">Cihazı Tara</button>
+        </div>
+      </section>
+
+      <!-- 2. İSTATİSTİKLER -->
+      <section id="tabStats" class="tab-pane hidden">
+        <div class="usage-perm-card" id="usagePermCard">
+          <div>
+            <strong id="usagePermTitle">Kullanım Erişimi Kapalı</strong>
+            <p class="muted-small" id="usagePermDesc">Gerçek Android ekran süresi ve açılış sayıları için izin verin; kapalıyken uygulama içi başlatmalar sayılır.</p>
+          </div>
+          <button type="button" class="primary-btn compact" id="grantUsageBtn">İzni Aç</button>
+        </div>
+
+        <div class="segmented-tabs" id="statsRangeTabs">
+          <button type="button" class="seg-btn active" data-range="1">Bugün</button>
+          <button type="button" class="seg-btn" data-range="7">Son 7 Gün</button>
+          <button type="button" class="seg-btn" data-range="30">Son 30 Gün</button>
+        </div>
+
+        <div class="kpi-grid" id="statsKpiGrid"></div>
+
+        <div class="card-panel">
+          <div class="panel-head">
+            <h3>Haftalık Aktivite Grafiği</h3>
+            <span class="muted-small" id="chartUnitLabel">Açılış</span>
+          </div>
+          <div class="bar-chart" id="weeklyBarChart"></div>
+        </div>
+
+        <div class="card-panel">
+          <div class="panel-head">
+            <h3>Uygulama Bazlı Sıralama</h3>
+            <button type="button" class="link-btn" id="refreshStatsBtn">↻ Yenile</button>
+          </div>
+          <div id="statsRankList" class="rank-list"></div>
+        </div>
+      </section>
+
+      <!-- 3. PROFİL -->
+      <section id="tabProfile" class="tab-pane hidden">
+        <div class="profile-hero">
+          <div class="profile-avatar-wrap">
+            <div class="profile-avatar" id="profileAvatar">🚀</div>
+            <label class="avatar-upload-btn" title="Fotoğraf yükle">
+              📷
+              <input type="file" id="profilePhotoInput" accept="image/*" class="hidden" />
+            </label>
+          </div>
+          <h2 id="profileName">Kullanıcı</h2>
+          <div class="profile-handle" id="profileHandle">@kullanici</div>
+          <p class="profile-bio" id="profileBio">Henüz biyografi eklenmedi.</p>
+          <div class="profile-meta" id="profileMeta"></div>
+          <button type="button" class="secondary-btn compact" id="editProfileBtn">✎ Profili Düzenle</button>
+        </div>
+
+        <div class="kpi-grid" id="profileStatsGrid"></div>
+
+        <div class="card-panel">
+          <div class="panel-head">
+            <h3>Başarı Rozetleri</h3>
+            <span class="muted-small" id="badgeProgressLabel">0 / 6</span>
+          </div>
+          <div class="badges-grid" id="badgesGrid"></div>
+        </div>
+
+        <div class="card-panel">
+          <div class="panel-head"><h3>Hesap İşlemleri</h3></div>
+          <div class="action-list">
+            <button type="button" class="list-btn" id="switchAccountBtn">⇄ Hesap Değiştir / Yeni Hesap</button>
+            <button type="button" class="list-btn danger-text" id="logoutBtn">⎋ Çıkış Yap</button>
+          </div>
+        </div>
+      </section>
+
+      <!-- 4. AYARLAR -->
+      <section id="tabSettings" class="tab-pane hidden">
+        <div class="card-panel">
+          <div class="panel-head"><h3>Görünüm</h3></div>
+          <div class="setting-row">
+            <div><strong>Tema</strong><div class="muted-small">Koyu veya açık arayüz</div></div>
+            <button type="button" class="secondary-btn compact" id="toggleThemeBtn">Koyu</button>
+          </div>
+          <div class="setting-row">
+            <div><strong>Vurgu Rengi</strong><div class="muted-small">Ana buton ve vurgu tonu</div></div>
+            <div class="accent-dots" id="accentPicker">
+              <button type="button" class="accent-dot emerald active" data-accent="emerald" aria-label="Zümrüt"></button>
+              <button type="button" class="accent-dot violet" data-accent="violet" aria-label="Mor"></button>
+              <button type="button" class="accent-dot gold" data-accent="gold" aria-label="Altın"></button>
+              <button type="button" class="accent-dot sky" data-accent="sky" aria-label="Mavi"></button>
+            </div>
+          </div>
+          <div class="setting-row">
+            <div><strong>Ana Ekran İkon Sütunu</strong><div class="muted-small">Satırdaki ikon sayısı</div></div>
+            <select id="gridColsSelect" class="compact-select">
+              <option value="3">3 Sütun</option>
+              <option value="4" selected>4 Sütun</option>
+              <option value="5">5 Sütun</option>
+            </select>
+          </div>
+          <div class="setting-row">
+            <div><strong>Uygulama İsimlerini Göster</strong><div class="muted-small">İkonların altında etiket</div></div>
+            <input type="checkbox" id="showLabelsToggle" class="toggle-switch" checked />
+          </div>
+          <div class="setting-row">
+            <div><strong>Açılış Sayacı Rozeti</strong><div class="muted-small">İkon köşesinde bugünkü sayı</div></div>
+            <input type="checkbox" id="showCountBadgeToggle" class="toggle-switch" checked />
+          </div>
+        </div>
+
+        <div class="card-panel">
+          <div class="panel-head"><h3>Başlatma ve Günlük Limitler</h3></div>
+          <div class="setting-row">
+            <div><strong>Açmadan Önce Onay Sor</strong><div class="muted-small">Kazara tıklamaları azaltır</div></div>
+            <input type="checkbox" id="confirmLaunchToggle" class="toggle-switch" />
+          </div>
+          <div class="setting-row">
+            <div><strong>Yüklü Değilse Web'de Aç</strong><div class="muted-small">Uygulama yoksa tarayıcıya geç</div></div>
+            <input type="checkbox" id="fallbackWebToggle" class="toggle-switch" checked />
+          </div>
+          <div class="setting-row">
+            <div><strong>Günlük Süre Hedefi (dk)</strong><div class="muted-small">Hedef dolunca uyarı gösterir</div></div>
+            <input type="number" id="goalMinutesInput" class="compact-input" min="10" max="600" value="90" />
+          </div>
+          <div class="setting-row">
+            <div><strong>Günlük Açılış Hedefi</strong><div class="muted-small">İstatistik ilerleme ölçütü</div></div>
+            <input type="number" id="goalLaunchesInput" class="compact-input" min="3" max="200" value="20" />
+          </div>
+          <div class="setting-row">
+            <div><strong>Limit Aşım Uyarısı</strong><div class="muted-small">Hedef aşılırsa bildirim ver</div></div>
+            <input type="checkbox" id="limitAlertToggle" class="toggle-switch" checked />
+          </div>
+        </div>
+
+        <div class="card-panel">
+          <div class="panel-head"><h3>Güvenlik ve Cihaz İzinleri</h3></div>
+          <div class="setting-row">
+            <div><strong>4 Haneli PIN Kilidi</strong><div class="muted-small" id="pinStatusLabel">Kapalı</div></div>
+            <button type="button" class="secondary-btn compact" id="managePinBtn">Ayarla</button>
+          </div>
+          <div class="setting-row">
+            <div><strong>Android Kullanım Erişimi</strong><div class="muted-small" id="settingsUsageLabel">Web modunda devre dışı</div></div>
+            <button type="button" class="secondary-btn compact" id="settingsUsageBtn">İzin Aç</button>
+          </div>
+          <div class="setting-row">
+            <div><strong>Cihaz Uygulamalarını Seç</strong><div class="muted-small">Tüm yüklü uygulamalardan ekle</div></div>
+            <button type="button" class="secondary-btn compact" id="pickInstalledAppsBtn">Tara</button>
+          </div>
+          <div class="setting-row">
+            <div><strong>Gizlenen Uygulamaları Göster</strong><div class="muted-small" id="hiddenAppsLabel">0 gizli uygulama</div></div>
+            <button type="button" class="secondary-btn compact" id="unhideAllBtn">Geri Getir</button>
+          </div>
+        </div>
+
+        <div class="card-panel">
+          <div class="panel-head"><h3>Yedekleme ve Güncelleme</h3></div>
+          <div class="action-list">
+            <button type="button" class="list-btn" id="exportJsonBtn">⬇ Tüm Verileri JSON Yedekle</button>
+            <button type="button" class="list-btn" id="importJsonBtn">⬆ JSON Yedeğini Geri Yükle</button>
+            <input type="file" id="importJsonInput" accept=".json,application/json" class="hidden" />
+            <button type="button" class="list-btn" id="checkUpdateBtn">↻ Güncelleme Kontrol Et <span class="muted-small" id="appVersionLabel">v1.0.0</span></button>
+            <button type="button" class="list-btn danger-text" id="resetStatsBtn">↺ İstatistikleri Sıfırla</button>
+          </div>
+        </div>
+      </section>
+    </main>
+
+    <!-- ALT SEKME ÇUBUĞU -->
+    <nav class="bottom-nav" aria-label="Ana menü">
+      <button type="button" class="nav-btn active" data-tab="Home">
+        <span class="nav-ico">⊞</span><span>Ana Ekran</span>
+      </button>
+      <button type="button" class="nav-btn" data-tab="Stats">
+        <span class="nav-ico">◔</span><span>İstatistik</span>
+      </button>
+      <button type="button" class="nav-btn" data-tab="Profile">
+        <span class="nav-ico">◉</span><span>Profil</span>
+      </button>
+      <button type="button" class="nav-btn" data-tab="Settings">
+        <span class="nav-ico">⚙</span><span>Ayarlar</span>
+      </button>
+    </nav>
+  </div>
+
+  <!-- MODAL: PROFİL DÜZENLE -->
+  <div id="editProfileModal" class="modal-backdrop hidden">
+    <div class="modal-sheet">
+      <div class="modal-head">
+        <h3>Profili Düzenle</h3>
+        <button type="button" class="icon-btn" data-close-modal="editProfileModal">✕</button>
+      </div>
+      <form id="editProfileForm" class="auth-form">
+        <div class="avatar-choices" id="editAvatarChoices"></div>
+        <div class="field">
+          <label for="epName">Ad Soyad</label>
+          <input id="epName" type="text" required maxlength="32" />
+        </div>
+        <div class="field">
+          <label for="epEmail">E-posta</label>
+          <input id="epEmail" type="email" maxlength="60" />
+        </div>
+        <div class="field">
+          <label for="epBio">Biyografi</label>
+          <textarea id="epBio" rows="2" maxlength="120" placeholder="Kısa tanıtım yazısı..."></textarea>
+        </div>
+        <button type="submit" class="primary-btn full-btn">Değişiklikleri Kaydet</button>
+      </form>
+    </div>
+  </div>
+
+  <!-- MODAL: ÖZEL UYGULAMA EKLE -->
+  <div id="addAppModal" class="modal-backdrop hidden">
+    <div class="modal-sheet">
+      <div class="modal-head">
+        <h3>Özel Uygulama / Bağlantı Ekle</h3>
+        <button type="button" class="icon-btn" data-close-modal="addAppModal">✕</button>
+      </div>
+      <form id="addAppForm" class="auth-form">
+        <div class="field">
+          <label for="caName">Uygulama Adı</label>
+          <input id="caName" type="text" required maxlength="24" placeholder="Örn: NSosyal" />
+        </div>
+        <div class="field">
+          <label for="caPkg">Android Paket Adı (isteğe bağlı)</label>
+          <input id="caPkg" type="text" maxlength="80" placeholder="com.ornek.uygulama" />
+        </div>
+        <div class="field">
+          <label for="caUrl">Web Bağlantısı (yedek / tarayıcı)</label>
+          <input id="caUrl" type="url" required placeholder="https://..." />
+        </div>
+        <div class="field-row">
+          <div class="field">
+            <label for="caCat">Kategori</label>
+            <select id="caCat">
+              <option value="sosyal">Sosyal Ağ</option>
+              <option value="mesaj">Mesajlaşma</option>
+              <option value="video">Video</option>
+              <option value="topluluk">Müzik / Topluluk</option>
+            </select>
+          </div>
+          <div class="field">
+            <label for="caColor">İkon Rengi</label>
+            <input id="caColor" type="color" value="#10b981" style="height:40px;padding:3px;" />
+          </div>
+        </div>
+        <button type="submit" class="primary-btn full-btn">Ana Ekrana Ekle</button>
+      </form>
+    </div>
+  </div>
+
+  <!-- MODAL: UYGULAMA İŞLEMLERİ (UZUN BAS / ⋮) -->
+  <div id="appActionModal" class="modal-backdrop hidden">
+    <div class="modal-sheet">
+      <div class="modal-head">
+        <h3 id="aaTitle">Uygulama</h3>
+        <button type="button" class="icon-btn" data-close-modal="appActionModal">✕</button>
+      </div>
+      <div class="action-list">
+        <button type="button" class="list-btn" id="aaLaunchBtn">▶ Uygulamayı Aç</button>
+        <button type="button" class="list-btn" id="aaFavBtn">⭐ Favoriye Ekle / Çıkar</button>
+        <button type="button" class="list-btn" id="aaWebBtn">🌐 Web Sürümünü Aç</button>
+        <button type="button" class="list-btn" id="aaStoreBtn">🛍 Google Play'de Göster</button>
+        <button type="button" class="list-btn" id="aaInfoBtn">ℹ Sistem Uygulama Bilgisi</button>
+        <button type="button" class="list-btn danger-text" id="aaHideBtn">🚫 Ana Ekrandan Gizle / Sil</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- MODAL: TÜM YÜKLÜ UYGULAMALARI SEÇ -->
+  <div id="pickerModal" class="modal-backdrop hidden">
+    <div class="modal-sheet">
+      <div class="modal-head">
+        <h3>Cihazdaki Uygulamalar</h3>
+        <button type="button" class="icon-btn" data-close-modal="pickerModal">✕</button>
+      </div>
+      <input type="search" id="pickerSearchInput" class="search-input" placeholder="Yüklü uygulama ara..." style="margin-bottom:10px;" />
+      <div id="pickerList" class="picker-list"></div>
+    </div>
+  </div>
+
+  <!-- MODAL: PIN AYARLA -->
+  <div id="pinSetModal" class="modal-backdrop hidden">
+    <div class="modal-sheet">
+      <div class="modal-head">
+        <h3>4 Haneli PIN Ayarla</h3>
+        <button type="button" class="icon-btn" data-close-modal="pinSetModal">✕</button>
+      </div>
+      <form id="pinSetForm" class="auth-form">
+        <div class="field">
+          <label for="newPinInput">Yeni 4 Haneli PIN (kapatmak için boş bırakın)</label>
+          <input id="newPinInput" type="password" inputmode="numeric" maxlength="4" placeholder="••••" />
+        </div>
+        <button type="submit" class="primary-btn full-btn">Kaydet</button>
+        <button type="button" class="secondary-btn full-btn" id="removePinBtn">PIN Kilidini Kapat</button>
+      </form>
+      <small class="hint-text">Not: PIN kilidi cihaz içi arayüz korumasıdır; şifrelenmiş bulut güvenliği sağlamaz.</small>
+    </div>
+  </div>
+
+  <!-- MODAL: ONAY -->
+  <div id="confirmModal" class="modal-backdrop hidden">
+    <div class="modal-sheet">
+      <div class="modal-head"><h3 id="confirmTitle">Onay</h3></div>
+      <p id="confirmText" class="muted-text" style="margin-top:0;"></p>
+      <div class="field-row">
+        <button type="button" class="secondary-btn full-btn" id="confirmCancelBtn">Vazgeç</button>
+        <button type="button" class="primary-btn full-btn" id="confirmOkBtn">Devam Et</button>
+      </div>
+    </div>
+  </div>
+
+  <div id="toast" class="toast hidden"></div>
+
+  <script src="app.js"></script>
+</body>
+</html>

@@ -1,0 +1,50 @@
+name: Deploy Web to GitHub Pages
+
+on:
+  push:
+    branches: [ main ]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+concurrency:
+  group: "pages"
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    runs-on: ubuntu-latest
+    steps:
+      - name: Depoyu indir
+        uses: actions/checkout@v4
+
+      - name: Build bilgisini yaz
+        run: |
+          node -e '
+            const fs = require("fs");
+            const info = {
+              version: "1.0." + (process.env.GITHUB_RUN_NUMBER || "1"),
+              buildNumber: Number(process.env.GITHUB_RUN_NUMBER || 1),
+              builtAt: new Date().toISOString().slice(0, 10),
+              repo: process.env.GITHUB_REPOSITORY || ""
+            };
+            fs.writeFileSync("www/build-info.json", JSON.stringify(info, null, 2));
+          '
+
+      - name: Pages yapilandir
+        uses: actions/configure-pages@v5
+
+      - name: www klasorunu yukle
+        uses: actions/upload-pages-artifact@v3
+        with:
+          path: "./www"
+
+      - name: Yayinla
+        id: deployment
+        uses: actions/deploy-pages@v4

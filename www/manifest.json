@@ -1,0 +1,17 @@
+{
+  "name": "SosyalHub",
+  "short_name": "SosyalHub",
+  "description": "Sosyal medya uygulamalarını tek ekrandan başlat, profilini ve kullanım istatistiklerini takip et.",
+  "start_url": "./index.html",
+  "display": "standalone",
+  "background_color": "#0b1120",
+  "theme_color": "#0b1120",
+  "orientation": "portrait",
+  "icons": [
+    {
+      "src": "icon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml"
+    }
+  ]
+}

@@ -1,0 +1,75 @@
+name: Build Android APK
+
+on:
+  push:
+    branches: [ main ]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build-apk:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Depoyu indir
+        uses: actions/checkout@v4
+
+      - name: Node.js 20 kur
+        uses: actions/setup-node@v4
+        with:
+          node-version: "20"
+
+      - name: Java 17 (Temurin) kur
+        uses: actions/setup-java@v4
+        with:
+          distribution: "temurin"
+          java-version: "17"
+
+      - name: Bagimliliklari yukle
+        run: npm install
+
+      - name: Build bilgisini olustur
+        run: |
+          node -e '
+            const fs = require("fs");
+            const info = {
+              version: "1.0." + (process.env.GITHUB_RUN_NUMBER || "1"),
+              buildNumber: Number(process.env.GITHUB_RUN_NUMBER || 1),
+              builtAt: new Date().toISOString().slice(0, 10),
+              repo: process.env.GITHUB_REPOSITORY || ""
+            };
+            fs.writeFileSync("www/build-info.json", JSON.stringify(info, null, 2));
+          '
+
+      - name: Android projesini olustur ve yapilandir
+        run: |
+          rm -rf android
+          npx cap add android
+          node scripts/configure-android.mjs
+
+      - name: Debug APK derle
+        run: |
+          cd android
+          chmod +x gradlew
+          ./gradlew assembleDebug --no-daemon
+
+      - name: APK dosyasini adlandir
+        run: |
+          cp android/app/build/outputs/apk/debug/app-debug.apk sosyalhub.apk
+
+      - name: Artifact olarak yukle
+        uses: actions/upload-artifact@v4
+        with:
+          name: sosyalhub-apk
+          path: sosyalhub.apk
+
+      - name: Release olarak yayinla (latest)
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: latest
+          name: "SosyalHub (Guncel APK)"
+          body: "Otomatik derlenen guncel SosyalHub Android APK dosyasi (Derleme #${{ github.run_number }})."
+          files: sosyalhub.apk
+          prerelease: false
